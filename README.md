@@ -4,24 +4,27 @@
 
 ## 制作与审计
 
-在 Linux 上准备 Bash、Git、Python 3.12+、curl、zstd 和常用 GNU 工具。主项目输入使用固定提交的 LF 检出；`.env`、回移清单和项目适配补丁必须匹配该提交。制作代码从该输入引用 `tools/ci_dependencies.py` 的 v1 协议、`patches/backport_manifest.sh` 的纯函数库与 `tools/tree_sha256.py`。
+在 Linux 上准备 Bash、Git、Python 3.12+ 和常用 GNU 工具；制作工具链另需 curl 和 zstd。主项目输入使用固定提交的 LF 检出；`.env`、回移清单和项目适配补丁必须匹配该提交。制作代码从该输入引用 `tools/ci_dependencies.py` 的 v1 协议、`patches/backport_manifest.sh` 的纯函数库与 `tools/tree_sha256.py`。
 
 ```bash
 project=/path/to/android_kernel_xiaomi_sm8850
 commit=$(git -C "$project" rev-parse HEAD)
-bash tools/prepare_ci_dependencies.sh \
+bash tools/prepare_ci_dependencies.sh --backports-only \
   --project "$project" --project-commit "$commit" \
   --work "$PWD/work" --output "$PWD/output/prepared-v2"
 ```
 
-`--work` 默认为本仓库 `work/`，缓存官方 AOSP、stable、mainline、Kbuild 来源及 Clang/Rust/build-tools；`--output` 必须是新目录，省略时自动在 `output/prepared.*/` 创建。制作仅准备官方回移审计和工具链：来源证明检查固定仓库、提交关系、日期、patch-id、路径及项目适配，工具链保持既有安装树摘要。结果包含 `backports/manifest.json`、补丁与许可证、`backports.tar.gz`、`toolchain.tar.zst` 和三项真实摘要的 `pins.env`。新产物记录主项目提交、共享协议文件摘要和本仓库制作代码身份。
+仅更新回移时，如上将 `--backports-only` 放在首个参数：仍准备并审计官方来源（固定仓库、提交关系、日期、patch-id、路径及项目适配），只生成 `backports/`（清单、补丁与许可证）、`backports.tar.gz` 和 `pins.env`（清单与归档的 SHA-256）。不获取、安装或打包工具链；消费端保留原工具链 pin。省略该参数即为默认全量制作：额外校验固定工具链安装树、生成 `toolchain.tar.zst` 并记录第三项摘要。
 
-单独准备及复核来源：
+`--work` 默认为本仓库 `work/`，供对应组件复用来源缓存；`--output` 必须是新目录，省略时自动在 `output/prepared.*/` 创建。产物记录主项目提交、共享协议文件摘要和本仓库制作代码身份。
+
+若不打包，只需准备并审计来源：
 
 ```bash
 bash tools/prepare_sources.sh --project "$project" --project-commit "$commit" --work "$PWD/work"
-bash tools/audit_sources.sh --project "$project" --project-commit "$commit" --work "$PWD/work"
 ```
+
+已有来源缓存只需离线复核时，将入口换成 `tools/audit_sources.sh`；制作归档前无需另跑这两步。
 
 候选历史调查先给 `prepare_sources.sh` 加 `--audit-history`，再运行 `tools/backport_audit.sh`，传入相同三个参数。结果保存于 `work/audit/backport-<固定快照日期>/`，按主项目 `WORK_HISTORY_KEEP` 轮换本仓库的历史记录。
 

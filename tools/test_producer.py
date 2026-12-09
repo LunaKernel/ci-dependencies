@@ -65,9 +65,10 @@ class ProducerTest(unittest.TestCase):
             'LINUX_STABLE_AUDIT_SOURCE_DIR': 'sources/stable',
             'LINUX_MAINLINE_AUDIT_SOURCE_DIR': 'sources/mainline',
             'KBUILD_AUDIT_SOURCE_DIR': 'sources/kbuild',
-            'LINUX_STABLE_AUDIT_REPO': 'https://example.invalid/stable',
-            'LINUX_MAINLINE_AUDIT_REPO': 'https://example.invalid/mainline',
-            'LINUX_MAINLINE_AUDIT_COMMIT': commit,
+            'AOSP_BACKPORT_AUDIT_REFS': 'fixture:' + commit,
+            'LINUX_STABLE_AUDIT_REPO': upstream.as_uri(), 'LINUX_STABLE_AUDIT_REF': 'fixture',
+            'LINUX_STABLE_AUDIT_COMMIT': commit,
+            'LINUX_MAINLINE_AUDIT_REPO': upstream.as_uri(), 'LINUX_MAINLINE_AUDIT_COMMIT': commit,
             'ENABLE_TIMER_BASE_FAST_PATH': '1', 'TIMER_BASE_FAST_PATH_COMMIT': commit,
             'TIMER_BASE_FAST_PATH_COMMIT_DATE': date, 'TIMER_BASE_FAST_PATH_PATCH_ID': patch_id,
             'ENABLE_F2FS_FOREGROUND_GC_DEADLOCK_FIX': '0', 'ENABLE_IPV6_MLD_DELAYED_WORK_UAF_FIX': '0',
@@ -98,12 +99,18 @@ class ProducerTest(unittest.TestCase):
         return run('bash', '-euc', '. "$1/context.sh"; load_context; ' + script,
                    'test', str(TOOLS), cwd=self.base, env=self.env, check=check)
 
-    def test_source_audit_export_pack_and_consumer(self):
-        result = self.shell('python3 -I "$TOOLS_DIR/producer.py" export-backports --output "$DEPENDENCY_WORK_DIR/export"; '
-                            'export BACKPORT_BUNDLE_MANIFEST_SHA256="$(sha256sum "$DEPENDENCY_WORK_DIR/export/manifest.json" | cut -d " " -f1)"; '
-                            'python3 -I "$TOOLS_DIR/producer.py" pack-backports --input "$DEPENDENCY_WORK_DIR/export" --output "$DEPENDENCY_WORK_DIR/backports.tar.gz"', check=False)
-        if result.returncode:
-            self.fail(result.stdout)
+    def test_backports_only_and_consumer(self):
+        # 工具链入口一旦运行就留下标记并退出，既不下载也不依赖真实工具链。
+        guard = self.base / 'guard.sh'
+        sentinel = self.base / 'toolchain-called'
+        guard.write_text('if [[ $0 == */toolchain_sources.sh ]]; then touch "$SENTINEL"; exit 91; fi\n')
+        env = dict(self.env, BASH_ENV=str(guard), SENTINEL=str(sentinel))
+        entry = ('bash', str(TOOLS / 'prepare_ci_dependencies.sh'))
+        output = self.base / 'backports-only'
+        result = run(*entry, '--backports-only', '--output', str(output), env=env, check=False)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertFalse(sentinel.exists())
+        self.assertEqual({p.name for p in output.iterdir()}, {'backports', 'backports.tar.gz', 'pins.env'})
         sys.path.insert(0, str(self.root / 'tools'))
         self.addCleanup(sys.path.pop, 0)
         spec = importlib.util.spec_from_file_location('protocol_test', self.root / 'tools/ci_dependencies.py')
@@ -111,15 +118,21 @@ class ProducerTest(unittest.TestCase):
         spec.loader.exec_module(protocol)
         extracted = self.work / 'extracted'
         extracted.mkdir()
-        protocol.extract_archive(self.work / 'backports.tar.gz', extracted)
+        archive = output / 'backports.tar.gz'
+        protocol.extract_archive(archive, extracted)
+        pins = dict(line.split('=', 1) for line in (output / 'pins.env').read_text().splitlines())
+        self.assertEqual(pins, {'BACKPORT_BUNDLE_MANIFEST_SHA256': protocol.sha256(output / 'backports/manifest.json'),
+                                'BACKPORT_BUNDLE_SHA256': protocol.sha256(archive)})
         from unittest.mock import patch
-        with patch.dict(os.environ, {**self.pins, 'BACKPORT_BUNDLE_MANIFEST_SHA256': protocol.sha256(extracted / 'manifest.json')}, clear=True):
+        with patch.dict(os.environ, {**self.pins, **pins}, clear=True):
             self.assertEqual(protocol.checked_backports(self.root, extracted), extracted)
-        data = json.loads((self.work / 'export/manifest.json').read_text())
+        data = json.loads((extracted / 'manifest.json').read_text())
         self.assertEqual(set(data['commits']), {self.pins['TIMER_BASE_FAST_PATH_COMMIT']})
         self.assertIn('dependency_files', data['producer'])
         self.assertEqual(data['producer']['project_commit'], self.commit)
-        self.assertTrue((self.work / 'backports.tar.gz').is_file())
+        result = run(*entry, '--output', str(self.base / 'full'), env=env, check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue(sentinel.exists(), result.stdout)
         self.assertEqual(git(self.root, 'status', '--porcelain'), '')
         self.assertFalse((self.root / 'patches/init.sh').exists())
         self.assertFalse((self.root / 'patches/patch.sh').exists())
@@ -155,10 +168,8 @@ class ProducerTest(unittest.TestCase):
         commit = self.pins['TIMER_BASE_FAST_PATH_COMMIT']
         for source in ('aosp', 'stable'):
             git(self.work / 'sources' / source, 'fetch', '-q', str(self.work / 'sources/mainline'), commit)
-        self.pins.update(COMMON_BRANCH='fixture', AOSP_BACKPORT_AUDIT_REFS='fixture:' + commit,
-                         LINUX_STABLE_AUDIT_REF='fixture', LINUX_STABLE_AUDIT_BASE_COMMIT=self.baseline,
-                         LINUX_STABLE_AUDIT_COMMIT=commit, LINUX_MAINLINE_AUDIT_BASE_COMMIT=self.baseline,
-                         WORK_HISTORY_KEEP='3')
+        self.pins.update(COMMON_BRANCH='fixture', LINUX_STABLE_AUDIT_BASE_COMMIT=self.baseline,
+                         LINUX_MAINLINE_AUDIT_BASE_COMMIT=self.baseline, WORK_HISTORY_KEEP='3')
         (self.root / '.env').write_text(''.join(k + '=' + shlex.quote(v) + '\n' for k, v in self.pins.items()))
         git(self.root, 'commit', '-qam', 'public history fixture')
         self.env['PROJECT_COMMIT'] = git(self.root, 'rev-parse', 'HEAD')

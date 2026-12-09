@@ -61,7 +61,7 @@ hydrate_audit_history() {
 hydrate_audit_patches() {
     local label="$1" repo_dir="$2" commit
     shift 2
-    [ "$#" -gt 0 ] || return
+    [ "$#" -gt 0 ] || return 0
     log_step "水合 ${label} 已选补丁对象，确保 patch/build 阶段不联网"
     for commit in "$@"; do
         if env GIT_NO_LAZY_FETCH=1 git -C "${repo_dir}" -c log.mailmap=false \
