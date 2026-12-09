@@ -29,12 +29,12 @@ bash tools/audit_sources.sh --project "$project" --project-commit "$commit" --wo
 
 ## 固定版本
 
-回移 Release：`ci-deps-v1-916353e`，制作输入为主项目固定提交 [`916353e9b3417be4a3315c67c9bf07d31bd9b023`](https://github.com/LunaKernel/android_kernel_xiaomi_sm8850/tree/916353e9b3417be4a3315c67c9bf07d31bd9b023)，制作代码为本仓库 `2dd1eecf3cd235893241cf3761af47af71283f71`。工具链继续使用 `ci-deps-v1-3fc59ff`。现有 Release 的 manifest、provenance 和摘要保留原始身份。使用精确版本 URL。
+回移包和 manifest 使用 `ci-deps-v1-55da902`，工具链使用 `ci-deps-v1-3fc59ff`。按精确 tag 下载；原始制作身份以各自的 manifest 或 provenance 为准。
 
 | 文件 | SHA-256 |
 | --- | --- |
-| `backports.tar.gz` | `08e25cfc25576525403c651d44b26ee56301b033b62efd08aed9a7a33725e7d0` |
-| `backports-manifest.json` | `7939ffa626f49bb693f650cbab03314c562536d3aeefce05ac694e15fb4f5074` |
+| `backports.tar.gz` | `76163ec90771513315ebfe5ce763066c3e20def3e078cf4a5107872b0808dd9a` |
+| `backports-manifest.json` | `986616a0a25761d905906982789e906d417cf853ad4b67dd28b09dcdb0f509c2` |
 | `toolchain.tar.zst` | `65e911abbba148cac0d81f2678f1a4282da513f8f7004e8cc263bdaccc573fe6` |
 
 工具链安装树 SHA-256：`9ac803933946fd3dff326f8da8853fc5b23ae7da613f6ceb611d8cc5587bf985`。归档与安装树分别校验。
@@ -45,26 +45,25 @@ bash tools/audit_sources.sh --project "$project" --project-commit "$commit" --wo
 
 ## AK3 模板与固定 OTA 输入
 
-`build-inputs-v1-d082477` 的迁移来源为主项目提交 [`d082477a5979db3d7504c4599df2851d21a1a453`](https://github.com/LunaKernel/android_kernel_xiaomi_sm8850/tree/d082477a5979db3d7504c4599df2851d21a1a453)。`ak3_template/` 的 9 个文件按该提交的 Git blob 原字节迁入，保留 `LICENSE`、`SOURCE.md` 与 `luna.patch`。AnyKernel3 脚本上游为 [osm0sis/AnyKernel3](https://github.com/osm0sis/AnyKernel3)，固定提交 `41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1`；arm64 工具来源另见模板的 `SOURCE.md`。
+`build-inputs-v1-d082477` 的迁移来源为主项目提交 [`d082477a5979db3d7504c4599df2851d21a1a453`](https://github.com/LunaKernel/android_kernel_xiaomi_sm8850/tree/d082477a5979db3d7504c4599df2851d21a1a453)。`ak3_template/` 的 9 个文件按该提交的 Git blob 原字节迁入，保留 [AnyKernel3 许可原文](ak3_template/LICENSE)、`SOURCE.md` 与 `luna.patch`。AnyKernel3 脚本上游为 [osm0sis/AnyKernel3](https://github.com/osm0sis/AnyKernel3)，固定提交 `41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1`；arm64 工具来源另见模板的 `SOURCE.md`。
 
-在 Linux 上从本仓库的 LF 源码检出重建模板包，仅需 Python 3 标准库，无需主仓、网络或预制刷机 ZIP：
+在 Linux 上用本仓库 `build-inputs-v1-52f5cb9` 的 LF 源码检出重建当前模板包，仅需 Python 3 标准库，无需主仓、网络或预制刷机 ZIP：
 
 ```bash
-mkdir -p output
-mkdir output/build-inputs-v1-d082477
-python3 -I tools/pack_ak3.py --output output/build-inputs-v1-d082477/ak3-template.tar.gz
+mkdir -p output/build-inputs-v1-52f5cb9
+python3 -I tools/pack_ak3.py --output output/build-inputs-v1-52f5cb9/ak3-template.tar.gz
 ```
 
 归档仅含 `ak3_template/` 源码目录，文件权限固定为 `0644`、目录为 `0755`，tar 使用 USTAR、uid/gid/mtime 为 0、用户名和组名为空；gzip 文件名为空、mtime 为 0、压缩级别为 6。制作入口拒绝覆盖已有文件。BusyBox、MagiskBoot 和 Image 不包含在模板包内，仍由主项目校验并组装。
 
-| 资产 | 字节数 | SHA-256 |
-| --- | --- | --- |
-| `ak3-template.tar.gz` | 20429 | `cd9eca87e005b67f73f8a6fb196baa29626fe314ffc719a35414eaa731692317` |
-| `system_dlkm-os4.0.6.0.img` | 17281024 | `7775538c8ff97ebdcb6958d0ce9c9f8eca67ae8d7e8867b45ce5dd701bba5af0` |
+| 当前资产 | Release tag | 字节数 | SHA-256 |
+| --- | --- | ---: | --- |
+| `ak3-template.tar.gz` | `build-inputs-v1-52f5cb9` | 20,985 | `2cdf785bc75131a4c9a3cdec22d585637fbae2363f90eaca8e1396e87171f68a` |
+| `system_dlkm-os4.0.8.0.img` | `build-inputs-v1-3fe061c` | 17,281,024 | `e5bd0933a42c562c174815891a3179b7f036da47295889025cc48e78e2f71352` |
 
-完整 `ak3_template/` 树按主项目 `tools/tree_sha256.py` 格式、实际 Linux `0644` 文件计算的 SHA-256 为 `d5b9b8ae6d557a6ce7df7e614381a170d7179764b441c6993ca7decefc40c7be`。主项目继续独立固定并校验归档、目录与镜像摘要。
+完整 `ak3_template/` 树按主项目 `tools/tree_sha256.py` 格式、实际 Linux `0644` 文件计算的 SHA-256 为 `d8d3210fd4c3b72174138dd2d6e5a11a6203e95cd5a96580314131618750841b`。主项目继续独立固定并校验归档、目录与镜像摘要。
 
-OTA 资产直接复制自上述主项目提交的 `ci/inputs/os4.0.6.0/system_dlkm.img`（Git blob `3c9ee19348b6819718f7ff6c8e6f493a2818909a`），大小与 SHA-256 匹配该提交的公开 `.env`。主项目将其记录为小米 17 `pudding` 的 `OS4.0.6.0.XPCCNXM` 同包分区镜像。镜像按原字节作为项目兼容性验证资产托管，版权与许可证归原权利人；文件置于忽略的 `output/` 目录作为 Release 资产，不进入依赖 Git 或刷机包。AnyKernel3 的许可原文保留在 `ak3_template/LICENSE`。既有工具链与回移 v1 资产及摘要保持不变。
+`ci-deps-3fe061c` 仅发布小米 17 `pudding` 的 `OS4.0.8.0.XPCCNXM` 原始 `system_dlkm` 镜像。镜像用于静态兼容性检查，不进 Git 或刷机包，版权与许可证归原权利人。AK3 模板、工具链与回移包仍从各自原 tag 获取。依赖 Release 标题统一为 `ci-deps-<短提交>`，正文只列该次发布的组件；整理历史标题和正文不改 tag 或附件。
 
 ## 上游声明与源码定位
 
